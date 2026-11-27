@@ -1,0 +1,144 @@
+# Real-Time E-commerce Clickstream Analytics
+
+A streaming pipeline that shows an online store, while the day is still running, **what is trending,
+who is browsing, and where sales are being lost**.
+
+Big Data Engineering (10672333) · Fall 2026 · An-Najah National University · Dr. Hamed Abdelhaq
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CSV[(Clickstream CSV)] --> P[Producer<br/>Python]
+    P -->|clickstream.events| K[[Kafka]]
+    K --> S[Spark Structured Streaming<br/>Scala]
+    S --> M[(MongoDB)]
+    S -->|clickstream.alerts| K
+    M --> B[Spark SQL batch<br/>Scala]
+    M --> D[Dashboard<br/>Streamlit]
+```
+
+The pipeline is designed to deliver:
+
+- **Windowed metrics:** views, carts, purchases and distinct visitors per category, in 10-minute windows.
+- **Trending products:** top 10 most-viewed products per window, using our own **Count-Min Sketch**.
+- **Distinct visitors:** estimated with **HyperLogLog**.
+- **Alerts:** categories whose cart-abandonment rate crosses a threshold in a 30-minute sliding window.
+- **Batch analytics:** conversion funnel, hourly trends and revenue by price band.
+- **Evaluation:** both probabilistic structures against exact results (error, memory, running time).
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Ingestion | Python 3.10 / 3.11, Apache Kafka 3.7 (KRaft) |
+| Processing | Scala 2.12, Apache Spark 3.5.1, sbt, JDK 17 |
+| Storage | MongoDB 7.0, MongoDB Spark Connector 10.3 |
+| Visualization | Streamlit, Plotly |
+| Infrastructure | Docker Compose |
+
+## Quick start
+
+**Prerequisites:** Docker, JDK 17, [sbt](https://www.scala-sbt.org/download/), Python 3.10 or 3.11.
+Windows setup and troubleshooting are in [Getting started](docs/GETTING_STARTED.md).
+
+```bash
+# 1. Configuration and Python environment
+cp .env.example .env
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. Services: Kafka :9092, MongoDB :27017, Kafka UI http://localhost:8080
+docker compose up -d
+
+# 3. Streaming job (the first run downloads Scala and Spark)
+cd spark
+sbt "runMain clickstream.streaming.StreamingJob"
+```
+
+In a second terminal, from the repository root:
+
+```bash
+source .venv/bin/activate
+python -m producer.producer --file data/sample/events_sample.csv --speedup 600
+```
+
+Parsed events appear in the streaming job's console.
+
+### Batch queries, dashboard and tests
+
+```bash
+# from spark/
+sbt "runMain clickstream.batch.BatchQueries --csv data/sample/events_sample.csv"
+sbt test
+
+# from the repository root
+streamlit run dashboard/app.py
+pytest
+```
+
+Spark jobs use the repository root as their working directory, so paths such as `data/...` are relative
+to the root even though `sbt` is started inside `spark/`.
+
+## Data
+
+The project uses [eCommerce behavior data from multi category store](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store)
+(REES46 Open CDP): view, cart and purchase events from a large online store.
+
+| Location | Content |
+| --- | --- |
+| `data/sample/` | Small **synthetic** file for development. Not used for reported results |
+| `data/raw/` | Real dataset, not committed to Git |
+
+```bash
+bash scripts/download_data.sh                 # needs a Kaggle API token
+python scripts/make_sample.py --rows 5000000  # first 5M rows -> data/raw/sample_5M.csv
+```
+
+## Repository structure
+
+```
+clickstream-analytics/
+├── producer/                 # CSV → Kafka replay (Python)
+├── dashboard/                # Streamlit app reading MongoDB (Python)
+├── spark/                    # sbt project (Scala)
+│   ├── build.sbt
+│   ├── project/
+│   └── src/
+│       ├── main/scala/clickstream/
+│       │   ├── common/       # Config, EventSchema, SparkSessionFactory
+│       │   ├── streaming/    # Structured Streaming → MongoDB
+│       │   ├── pds/          # HyperLogLog, Count-Min Sketch, evaluation
+│       │   └── batch/        # Spark SQL queries
+│       └── test/scala/       # Scala tests
+├── common/                   # Names shared by the Python parts
+├── data/                     # Sample data (raw data is git-ignored)
+├── scripts/                  # Dataset download and sampling
+├── tests/                    # Python tests
+├── docs/                     # Contracts, tasks, guides, proposal, report
+└── docker-compose.yml        # Kafka, MongoDB, Kafka UI, topic setup
+```
+
+## Team
+
+| Member | Responsibility | Main folders |
+| --- | --- | --- |
+| Mu'min Awwad (leader) | Architecture, infrastructure, producer, dashboard, integration | `producer/`, `dashboard/`, `scripts/` |
+| Rua'a Saleh | Streaming queries, windows, watermarks, alerts, MongoDB sink | `spark/.../streaming/` |
+| Najeh Hashaykeh | HyperLogLog, Count-Min Sketch, evaluation, batch queries | `spark/.../pds/`, `spark/.../batch/` |
+
+## Documentation
+
+| Document | Content |
+| --- | --- |
+| [Getting started](docs/GETTING_STARTED.md) | Setup on macOS, Linux and Windows; troubleshooting |
+| [Contracts](docs/CONTRACTS.md) | Topics, event schema, MongoDB documents, open design questions |
+| [Tasks](docs/TASKS.md) | Milestones, branches and deliverables |
+| [Contributing](CONTRIBUTING.md) | Ownership, branches, commits, pull requests |
+| [Proposal](docs/proposal.pdf) | Original project proposal |
+
+## Acknowledgements
+
+Dataset: REES46 Open CDP, distributed on Kaggle by Michael Kechinov.
+AI assistants were used while preparing this project; their use is acknowledged in the final report,
+as the course rules require.

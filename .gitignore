@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Scala / sbt
+target/
+.bsp/
+.bloop/
+.metals/
+metals.sbt
+
+# Env & IDE
+.env
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Data & Spark state
+data/raw/
+checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+*.parquet
+
+# Report build artifacts
+docs/report/*.aux
+docs/report/*.log
