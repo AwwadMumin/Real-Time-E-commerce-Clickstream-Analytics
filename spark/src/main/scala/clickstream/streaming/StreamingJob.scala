@@ -33,7 +33,7 @@ object StreamingJob {
     debugConsole(clean)
 
     MongoSink.start(clean, Config.ColEventsClean, "events_clean")
-    //WindowMetrics.start(clean)
+    WindowMetrics.start(clean)
     // TopProducts.start(clean)
     // CartAlerts.start(clean)
 
