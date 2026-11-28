@@ -1,21 +1,45 @@
 package clickstream.streaming
 
+import clickstream.common.Config
 import org.apache.spark.sql.DataFrame
+import org.apache.spark.sql.functions._
 import org.apache.spark.sql.streaming.StreamingQuery
 
-/** Metrics per category per window. Owner: Rua'a */
 object WindowMetrics {
 
-  /** TODO(Rua'a) branch feature/streaming-category-metrics
-    *
-    * Input: DataCleaning.deduplicate(...), which already has the watermark.
-    * - groupBy(window(col("ts"), Config.MetricsWindow), col("category"))
-    * - views / carts / purchases via sum(when(...))
-    * - distinct_users_hll from clickstream.pds.HyperLogLog (approx_count_distinct)
-    * - flatten window -> window_start, window_end
-    * - write with MongoSink to Config.ColWindowMetrics, output mode "append"
-    *
-    * Document shape: docs/CONTRACTS.md section 4, window_metrics.
-    */
-  def start(events: DataFrame): StreamingQuery = ???
+  def start(events: DataFrame): StreamingQuery = {
+
+    val metrics = events
+      .groupBy(
+        window(col("ts"), Config.MetricsWindow),
+        col("category")
+      )
+      .agg(
+        sum(when(col("event_type") === "view", 1)
+          .otherwise(0)).alias("views"),
+
+        sum(when(col("event_type") === "cart", 1)
+          .otherwise(0)).alias("carts"),
+
+        sum(when(col("event_type") === "purchase", 1)
+          .otherwise(0)).alias("purchases")
+      )
+      .select(
+        col("window.start").alias("window_start"),
+        col("window.end").alias("window_end"),
+        col("category"),
+        col("views"),
+        col("carts"),
+        col("purchases")
+      )
+
+    // Temporary console output for testing.
+    // MongoDB and HLL integration will follow.
+
+    metrics.writeStream
+      .format("console")
+      .outputMode("append")
+      .option("truncate", false)
+      .start()
+  }
 }
