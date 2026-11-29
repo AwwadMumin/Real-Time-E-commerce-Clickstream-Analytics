@@ -90,10 +90,51 @@ The project uses [eCommerce behavior data from multi category store](https://www
 | `data/sample/` | Small **synthetic** file for development. Not used for reported results |
 | `data/raw/` | Real dataset, not committed to Git |
 
+Get `2019-Oct.csv` into `data/raw/`, either with the script or by downloading that file from the Kaggle page
+(`.csv.gz` also works), then build the sample:
+
 ```bash
-bash scripts/download_data.sh                 # needs a Kaggle API token
+bash scripts/download_data.sh                 # optional; needs a Kaggle API token
 python scripts/make_sample.py --rows 5000000  # first 5M rows -> data/raw/sample_5M.csv
 ```
+
+### The 5M sample
+
+A contiguous slice from the start of October 2019, so windows stay dense.
+
+| Property | Value |
+| --- | --- |
+| Period | 1 October 00:00 to 5 October 01:32 (about 4 days), in time order |
+| Events | 4,817,227 views, 97,452 carts, 85,321 purchases |
+| Distinct | 611,800 users, 104,341 products, 123 category codes |
+| Missing values | `category_code` 31.0%, `brand` 13.9% |
+| Fully identical rows | 2,940 |
+
+### Replaying it
+
+```bash
+python -m producer.producer --file data/raw/sample_5M.csv --rate 3000
+```
+
+| Mode | Meaning |
+| --- | --- |
+| `--rate N` | N events per second, regardless of the gaps between event times |
+| `--speedup X` | Event time runs X times faster, so the rate follows traffic through the day |
+| `--speedup 0` | As fast as possible |
+
+Events keep their original `event_time` in every mode.
+
+Measured on a MacBook (Apple silicon) with Kafka in Docker:
+
+| Setting | Measured throughput | Full sample (estimated) |
+| --- | --- | --- |
+| `--rate 1000` | 1,000 events/s | 83 min |
+| `--rate 3000` | 2,999 events/s | 28 min |
+| `--rate 5000` | 4,998 events/s | 17 min |
+| `--speedup 150`, first 60,000 events (night) | 668 events/s | — |
+| `--speedup 0` | about 15,600 events/s | about 5 min |
+
+Use `--rate` when an experiment needs a steady load.
 
 ## Repository structure
 
