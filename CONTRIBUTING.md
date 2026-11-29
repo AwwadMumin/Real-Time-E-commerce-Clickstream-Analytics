@@ -23,12 +23,12 @@ git push -u origin feature/streaming-windows
 
 ## Approval and merging
 
-- `main` is protected: changes arrive through pull requests, and force pushes are blocked.
-- The team lead (Mu'min) approves every pull request before it is merged (see `.github/CODEOWNERS`).
+- Changes reach `main` through pull requests only. Never force push to `main`.
+- The team lead (Mu'min) approves every pull request, and only the lead merges.
   New commits pushed after an approval need a new approval.
 - Merge with **Create a merge commit**, so every member's commits stay in the history.
 - GitHub does not let authors approve their own pull request. For the team lead's pull requests, a teammate
-  reviews and the lead merges using the administrator bypass.
+  reviews and the lead merges.
 
 ## Keeping branches healthy
 
