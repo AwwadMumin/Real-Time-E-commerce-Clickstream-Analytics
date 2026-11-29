@@ -2,10 +2,13 @@
 
 Usage (from repo root):
     python -m producer.producer --file data/sample/events_sample.csv --speedup 600
+    python -m producer.producer --file data/raw/sample_5M.csv --rate 3000
     python -m producer.producer --file data/sample/events_sample.csv --dry-run --limit 5
 
 --speedup 600 means 10 minutes of dataset time are sent in 1 second of real time.
 --speedup 0 sends as fast as possible (no sleeping).
+--rate 3000 sends 3,000 events per second of real time, ignoring the gaps between event times.
+Events keep their original event_time in both modes.
 """
 import argparse
 import csv
@@ -66,7 +69,14 @@ def build_producer():
     )
 
 
-def replay(path: str, speedup: float, limit: int | None, dry_run: bool) -> None:
+def due_after(sent: int, elapsed_event_time: float, speedup: float, rate: float | None) -> float:
+    """Seconds after the start of the replay at which the next event should be sent."""
+    if rate:
+        return sent / rate
+    return elapsed_event_time / speedup if speedup > 0 else 0.0
+
+
+def replay(path: str, speedup: float, limit: int | None, dry_run: bool, rate: float | None = None) -> None:
     producer = None if dry_run else build_producer()
     sent = 0
     first_event_ts = None
@@ -81,11 +91,10 @@ def replay(path: str, speedup: float, limit: int | None, dry_run: bool) -> None:
             ts = datetime.strptime(event["event_time"], TIME_FMT).replace(tzinfo=timezone.utc).timestamp()
             if first_event_ts is None:
                 first_event_ts = ts
-            if speedup > 0:
-                due = (ts - first_event_ts) / speedup
-                delay = due - (time.monotonic() - start_wall)
-                if delay > 0:
-                    time.sleep(delay)
+            due = due_after(sent, ts - first_event_ts, speedup, rate)
+            delay = due - (time.monotonic() - start_wall)
+            if delay > 0:
+                time.sleep(delay)
 
             if dry_run:
                 print(json.dumps(event))
@@ -94,25 +103,35 @@ def replay(path: str, speedup: float, limit: int | None, dry_run: bool) -> None:
 
             sent += 1
             if sent % 10_000 == 0:
-                rate = sent / max(time.monotonic() - start_wall, 1e-9)
-                print(f"sent={sent:,}  rate={rate:,.0f} ev/s  at={event['event_time']}", file=sys.stderr)
+                average = sent / max(time.monotonic() - start_wall, 1e-9)
+                print(f"sent={sent:,}  rate={average:,.0f} ev/s  at={event['event_time']}", file=sys.stderr)
             if limit and sent >= limit:
                 break
 
     if producer:
         producer.flush()
         producer.close()
-    print(f"done: {sent:,} events", file=sys.stderr)
+    seconds = max(time.monotonic() - start_wall, 1e-9)
+    print(f"done: {sent:,} events in {seconds:,.1f} s ({sent / seconds:,.0f} ev/s)", file=sys.stderr)
+
+
+def positive_float(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return value
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--file", required=True)
-    p.add_argument("--speedup", type=float, default=600)
+    pace = p.add_mutually_exclusive_group()
+    pace.add_argument("--speedup", type=float, default=600, help="replay event time this many times faster")
+    pace.add_argument("--rate", type=positive_float, default=None, help="fixed number of events per second")
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--dry-run", action="store_true", help="print events instead of sending to Kafka")
     args = p.parse_args()
-    replay(args.file, args.speedup, args.limit, args.dry_run)
+    replay(args.file, args.speedup, args.limit, args.dry_run, args.rate)
 
 
 if __name__ == "__main__":
