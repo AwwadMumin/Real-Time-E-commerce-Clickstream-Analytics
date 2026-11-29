@@ -18,8 +18,19 @@ git checkout main && git pull
 git checkout -b feature/streaming-windows      # feature/<area>-<what>
 # ... work, commit often ...
 git push -u origin feature/streaming-windows
-# open a Pull Request on GitHub → one review → "Squash and merge"
+# open a Pull Request on GitHub → team lead approves → "Create a merge commit"
 ```
+
+## Approval and merging
+
+- `main` is protected: changes arrive through pull requests, and force pushes are blocked.
+- The team lead (Mu'min) approves every pull request before it is merged (see `.github/CODEOWNERS`).
+  New commits pushed after an approval need a new approval.
+- Merge with **Create a merge commit**, so every member's commits stay in the history.
+- GitHub does not let authors approve their own pull request. For the team lead's pull requests, a teammate
+  reviews and the lead merges using the administrator bypass.
+
+## Keeping branches healthy
 
 - Pull `main` into your branch at least once a day: `git pull origin main`.
 - Small PRs (one feature each) merge without pain. A 2,000-line PR the night before the deadline doesn't.
