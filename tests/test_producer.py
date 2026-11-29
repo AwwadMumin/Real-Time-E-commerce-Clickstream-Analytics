@@ -1,4 +1,4 @@
-from producer.producer import make_event_id, to_event
+from producer.producer import due_after, make_event_id, to_event
 
 ROW = {
     "event_time": "2019-10-01 00:00:04 UTC",
@@ -28,3 +28,12 @@ def test_drops_unknown_event_types():
 def test_event_id_is_deterministic():
     r = {**ROW, "event_time": "2019-10-01 00:00:04"}
     assert make_event_id(r) == make_event_id(dict(r))
+
+
+def test_fixed_rate_ignores_event_time_gaps():
+    assert due_after(sent=3000, elapsed_event_time=999.0, speedup=600, rate=1000) == 3.0
+
+
+def test_speedup_scales_event_time():
+    assert due_after(sent=3000, elapsed_event_time=600.0, speedup=600, rate=None) == 1.0
+    assert due_after(sent=3000, elapsed_event_time=600.0, speedup=0, rate=None) == 0.0
