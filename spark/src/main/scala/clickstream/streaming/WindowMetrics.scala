@@ -1,6 +1,7 @@
 package clickstream.streaming
 
 import clickstream.common.Config
+import clickstream.pds.HyperLogLog
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.streaming.StreamingQuery
@@ -22,7 +23,10 @@ object WindowMetrics {
           .otherwise(0)).alias("carts"),
 
         sum(when(col("event_type") === "purchase", 1)
-          .otherwise(0)).alias("purchases")
+          .otherwise(0)).alias("purchases"),
+
+        HyperLogLog.approxDistinct("user_id", Config.HllRsd)
+          .alias("distinct_users_hll")
       )
       .select(
         col("window.start").alias("window_start"),
@@ -30,16 +34,20 @@ object WindowMetrics {
         col("category"),
         col("views"),
         col("carts"),
-        col("purchases")
+        col("purchases"),
+        col("distinct_users_hll")
+      )
+      .withColumn("_id",
+        concat_ws("_",
+          col("window_start").cast("string"),
+          col("category")
+        )
       )
 
-    // Temporary console output for testing.
-    // MongoDB and HLL integration will follow.
-
-    metrics.writeStream
-      .format("console")
-      .outputMode("append")
-      .option("truncate", false)
-      .start()
+    MongoSink.start(
+      metrics,
+      Config.ColWindowMetrics,
+      "window_metrics"
+    )
   }
 }
