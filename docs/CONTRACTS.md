@@ -102,7 +102,7 @@ Agree on these together before implementing the part they affect.
 | Topic | Question |
 | --- | --- |
 | Alert topic name | The code uses `clickstream.alerts`; the proposal says `alerts`. Confirm the name |
-| Cart abandonment | A raw purchases/carts ratio is not true abandonment. Decide how carts match purchases and the timeout; the `alerts` document above is provisional |
+| Cart abandonment | Implemented as the raw ratio `1 - purchases / carts` inside each 30-minute window (`CartAlerts`). It does not match a purchase to its own cart. On the 5M sample, 22 windows exceed 70% with at least 50 carts. Change it only if the team decides to match carts and purchases by session |
 | Event identity | `event_id` is a fingerprint, so two identical legitimate events collide. Document the limitation or improve it |
-| Top products | Each window's sketch must survive across micro-batches. Decide what happens after a restart |
+| Top products | Each window's sketch is kept in driver memory between micro-batches, so after a restart the windows that were still open start from empty sketches and can rank too low until they close. To rebuild, delete `checkpoints/top_products` and replay the topic. Persisting the sketches would remove this limit |
 | Distinct visitors | The proposal mentions both 10-minute windows and hourly counts. Hourly counts need their own window |
