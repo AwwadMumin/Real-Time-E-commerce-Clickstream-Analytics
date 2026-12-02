@@ -5,7 +5,7 @@ One line = one branch = one PR. Tick it when merged into `main`.
 ## Week 1 (27 Nov – 3 Dec): data flowing end to end
 - [ ] **All** install Java 17 + sbt; `sbt test` passes on your laptop
 - [ ] **Mu'min** `feature/infra-setup` — docker compose up works on all 3 laptops; topics created
-- [ ] **Mu'min** `feature/producer-replay` — replay real data sample into Kafka at a controlled rate
+- [x] **Mu'min** `feature/producer-replay` — replay real data sample into Kafka at a controlled rate
 - [ ] **Rua'a** `feature/streaming-clean-sink` — `DataCleaning.deduplicate` + `MongoSink` → `events_clean`
 - [ ] **Rua'a** `feature/streaming-category-metrics` — `WindowMetrics`: 10-min window + watermark + HLL → `window_metrics`
 - [ ] **Najeh** `feature/pds-cms` — `CountMinSketch` passes all of `CountMinSketchTest`
@@ -16,7 +16,7 @@ One line = one branch = one PR. Tick it when merged into `main`.
 - [ ] **Rua'a + Najeh** `feature/streaming-top-products` — `TopProducts`: CMS in `foreachBatch` → `top_products`
 - [ ] **Rua'a** `feature/streaming-alerts` — `CartAlerts`: sliding window abandonment alerts → `alerts`
 - [ ] **Najeh** `feature/pds-evaluation` — HLL & CMS vs exact: error, memory, time → `pds_evaluation` + plots
-- [ ] **Mu'min** `feature/dashboard` — metrics, top products, alerts, PDS charts
+- [x] **Mu'min** `feature/dashboard` — metrics, top products, alerts, PDS charts
 
 ## Week 3 (11 – 14 Dec): submission (Mon 14 Dec 23:59)
 - [ ] **All** integration test on the real Kaggle sample; report the measured throughput
