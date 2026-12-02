@@ -77,6 +77,29 @@ streamlit run dashboard/app.py
 pytest
 ```
 
+### Dashboard
+
+```bash
+streamlit run dashboard/app.py        # http://localhost:8501
+```
+
+One filter row (time range, categories, auto-refresh) scopes everything below it. The sections are:
+headline numbers with the change since the previous period, views over time, the view-cart-purchase funnel,
+top categories, trending products, cart-abandonment alerts, and the error-versus-memory charts for
+HyperLogLog and Count-Min Sketch. Every chart has a table view. The period always ends at the newest window in the
+data, because event time comes from the replayed dataset, not from the clock.
+
+Until the streaming job writes `top_products`, `alerts` and `pds_evaluation`, those sections say what is missing.
+To work on them anyway, fill a development database with demo data (its name must end in `_dev`):
+
+```bash
+python scripts/seed_dashboard_data.py                  # from the committed sample
+MONGO_DB=clickstream_dev streamlit run dashboard/app.py
+```
+
+`window_metrics` in the demo database is computed from the CSV; the other three collections are made-up values,
+and the dashboard says so in a banner. The dashboard is designed for Streamlit's light theme.
+
 Spark jobs use the repository root as their working directory, so paths such as `data/...` are relative
 to the root even though `sbt` is started inside `spark/`.
 
@@ -141,7 +164,7 @@ Use `--rate` when an experiment needs a steady load.
 ```
 clickstream-analytics/
 ├── producer/                 # CSV → Kafka replay (Python)
-├── dashboard/                # Streamlit app reading MongoDB (Python)
+├── dashboard/                # Streamlit app: app.py, data.py (queries), charts.py (Python)
 ├── spark/                    # sbt project (Scala)
 │   ├── build.sbt
 │   ├── project/
@@ -152,9 +175,10 @@ clickstream-analytics/
 │       │   ├── pds/          # HyperLogLog, Count-Min Sketch, evaluation
 │       │   └── batch/        # Spark SQL queries
 │       └── test/scala/       # Scala tests
+├── .streamlit/               # Dashboard theme
 ├── common/                   # Names shared by the Python parts
 ├── data/                     # Sample data (raw data is git-ignored)
-├── scripts/                  # Dataset download and sampling
+├── scripts/                  # Dataset download and sampling, demo data for the dashboard
 ├── tests/                    # Python tests
 ├── docs/                     # Contracts, tasks, guides, proposal, report
 └── docker-compose.yml        # Kafka, MongoDB, Kafka UI, topic setup
