@@ -8,9 +8,9 @@ One line = one branch = one PR. Tick it when merged into `main`.
 - [x] **Mu'min** `feature/producer-replay` — replay real data sample into Kafka at a controlled rate
 - [ ] **Rua'a** `feature/streaming-clean-sink` — `DataCleaning.deduplicate` + `MongoSink` → `events_clean`
 - [ ] **Rua'a** `feature/streaming-category-metrics` — `WindowMetrics`: 10-min window + watermark + HLL → `window_metrics`
-- [ ] **Najeh** `feature/pds-cms` — `CountMinSketch` passes all of `CountMinSketchTest`
-- [ ] **Najeh** `feature/pds-hll` — `HyperLogLog` (needed by `WindowMetrics`)
-- [ ] **Najeh** `feature/batch-queries` — hourly trend, brand funnel, price bands (on the CSV first)
+- [x] **Najeh** `feature/pds-cms` — `CountMinSketch` passes all of `CountMinSketchTest`
+- [x] **Najeh** `feature/pds-hll` — `HyperLogLog` (needed by `WindowMetrics`)
+- [x] **Najeh** `feature/batch-queries` — hourly trend, brand funnel, price bands (on the CSV first)
 
 ## Week 2 (4 – 10 Dec): progress check in week 13 = Kafka → Spark must run live
 - [ ] **Rua'a + Najeh** `feature/streaming-top-products` — `TopProducts`: CMS in `foreachBatch` → `top_products`
