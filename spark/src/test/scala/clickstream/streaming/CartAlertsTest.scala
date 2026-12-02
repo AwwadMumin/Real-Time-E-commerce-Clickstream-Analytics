@@ -68,4 +68,15 @@ class CartAlertsTest extends AnyFunSuite with BeforeAndAfterAll {
     assert(ids.distinct.length == ids.length)
     assert(ids.forall(_.endsWith("_a")))
   }
+
+  test("the Kafka record has the alert id as key and the alert fields as JSON") {
+    val record = CartAlerts.toKafkaRecords(alerts(events(("cart", "a", 10), ("purchase", "a", 2)))).head()
+    val json = record.getString(1)
+
+    assert(record.getString(0).endsWith("_a"))
+    assert(json.contains("\"category\":\"a\""))
+    assert(json.contains("\"carts\":10"))
+    assert(json.contains("\"abandon_rate\":0.8"))
+    assert(!json.contains("_id"))
+  }
 }

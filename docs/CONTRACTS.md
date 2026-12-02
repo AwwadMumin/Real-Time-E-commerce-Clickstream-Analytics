@@ -17,7 +17,9 @@ A name that appears in both files must be changed in both. **Never hard-code nam
 | Topic | Producer | Consumer | Key | Partitions |
 | --- | --- | --- | --- | --- |
 | `clickstream.events` | `producer/` | `streaming/` | `user_id` (string) | 3 |
-| `clickstream.alerts` | `streaming/` | `dashboard/` (optional) | `category` | 1 |
+| `clickstream.alerts` | `streaming/` | `dashboard/` (optional) | alert id `<window_start>_<category>` | 1 |
+
+Every alert is written to MongoDB `alerts` and to this topic as JSON (`window_start`, `window_end`, `category`, `carts`, `purchases`, `abandon_rate`, `created_at`). Kafka delivery is at-least-once, so after a retry the same key can appear twice.
 
 Bootstrap servers: `localhost:9092` from your machine, `kafka:29092` from inside Docker.
 
