@@ -11,6 +11,8 @@ object StreamingJob {
       .option("kafka.bootstrap.servers", Config.KafkaBootstrap)
       .option("subscribe", Config.TopicEvents)
       .option("startingOffsets", "earliest")
+      // a backlog is read in slices, so a batch never grows beyond what the driver can collect
+      .option("maxOffsetsPerTrigger", "50000")
       .load()
 
   def debugConsole(events: DataFrame): StreamingQuery =
@@ -34,8 +36,8 @@ object StreamingJob {
 
     MongoSink.start(clean, Config.ColEventsClean, "events_clean")
     WindowMetrics.start(clean)
-    // TopProducts.start(clean)
-    // CartAlerts.start(clean)
+    TopProducts.start(clean)
+    CartAlerts.start(clean)
 
     spark.streams.awaitAnyTermination()
   }

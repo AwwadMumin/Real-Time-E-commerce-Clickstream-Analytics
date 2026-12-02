@@ -6,15 +6,15 @@ One line = one branch = one PR. Tick it when merged into `main`.
 - [ ] **All** install Java 17 + sbt; `sbt test` passes on your laptop
 - [ ] **Mu'min** `feature/infra-setup` — docker compose up works on all 3 laptops; topics created
 - [x] **Mu'min** `feature/producer-replay` — replay real data sample into Kafka at a controlled rate
-- [ ] **Rua'a** `feature/streaming-clean-sink` — `DataCleaning.deduplicate` + `MongoSink` → `events_clean`
-- [ ] **Rua'a** `feature/streaming-category-metrics` — `WindowMetrics`: 10-min window + watermark + HLL → `window_metrics`
+- [x] **Rua'a** `feature/streaming-clean-sink` — `DataCleaning.deduplicate` + `MongoSink` → `events_clean`
+- [x] **Rua'a** `feature/streaming-category-metrics` — `WindowMetrics`: 10-min window + watermark + HLL → `window_metrics`
 - [x] **Najeh** `feature/pds-cms` — `CountMinSketch` passes all of `CountMinSketchTest`
 - [x] **Najeh** `feature/pds-hll` — `HyperLogLog` (needed by `WindowMetrics`)
 - [x] **Najeh** `feature/batch-queries` — hourly trend, brand funnel, price bands (on the CSV first)
 
 ## Week 2 (4 – 10 Dec): progress check in week 13 = Kafka → Spark must run live
-- [ ] **Rua'a + Najeh** `feature/streaming-top-products` — `TopProducts`: CMS in `foreachBatch` → `top_products`
-- [ ] **Rua'a** `feature/streaming-alerts` — `CartAlerts`: sliding window abandonment alerts → `alerts`
+- [x] **Rua'a + Najeh** `feature/streaming-top-products` — `TopProducts`: CMS in `foreachBatch` → `top_products`
+- [x] **Rua'a** `feature/streaming-alerts` — `CartAlerts`: sliding window abandonment alerts → `alerts`
 - [ ] **Najeh** `feature/pds-evaluation` — HLL & CMS vs exact: error, memory, time → `pds_evaluation` + plots
 - [x] **Mu'min** `feature/dashboard` — metrics, top products, alerts, PDS charts
 

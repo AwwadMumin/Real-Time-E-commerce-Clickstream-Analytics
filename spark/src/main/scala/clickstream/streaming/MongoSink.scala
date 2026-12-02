@@ -7,6 +7,19 @@ import org.apache.spark.sql.streaming.StreamingQuery
 
 object MongoSink {
 
+  /** Upserts the rows by their `_id` column. Writing the same batch twice leaves one document per id. */
+  def write(df: DataFrame, collection: String): Unit =
+    df.write
+      .format("mongodb")
+      .mode("append")
+      .option("connection.uri", Config.MongoUri)
+      .option("database", Config.MongoDb)
+      .option("collection", collection)
+      .option("operationType", "replace")
+      .option("idFieldList", "_id")
+      .option("upsertDocument", "true")
+      .save()
+
   def start(
              df: DataFrame,
              collection: String,
@@ -32,16 +45,7 @@ object MongoSink {
           batchDF
         }
 
-        output.write
-          .format("mongodb")
-          .mode("append")
-          .option("connection.uri", Config.MongoUri)
-          .option("database", Config.MongoDb)
-          .option("collection", collection)
-          .option("operationType", "replace")
-          .option("idFieldList", "_id")
-          .option("upsertDocument", "true")
-          .save()
+        write(output, collection)
       }
       .start()
   }

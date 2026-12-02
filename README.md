@@ -63,7 +63,7 @@ source .venv/bin/activate
 python -m producer.producer --file data/sample/events_sample.csv --speedup 600
 ```
 
-Parsed events appear in the streaming job's console.
+Parsed events appear in the streaming job's console. The job writes `events_clean`, `window_metrics`, `top_products` and `alerts` to MongoDB.
 
 ### Batch queries, dashboard and tests
 
