@@ -42,6 +42,33 @@ object CartAlerts {
       .withColumn("created_at", current_timestamp())
       .withColumn("_id", concat_ws("_", col("window_start").cast("string"), col("category")))
 
+  /** The alert as a Kafka record: key = `_id`, value = the alert as JSON. */
+  def toKafkaRecords(alerts: DataFrame): DataFrame =
+    alerts.select(
+      col("_id").alias("key"),
+      to_json(struct(
+        col("window_start"), col("window_end"), col("category"),
+        col("carts"), col("purchases"), col("abandon_rate"), col("created_at")
+      )).alias("value")
+    )
+
+  /** Writes every alert to MongoDB (collection `alerts`) and to the Kafka topic `clickstream.alerts`.
+    * Kafka delivery is at-least-once: after a retry the same alert can appear twice, with the same key.
+    */
   def start(events: DataFrame): StreamingQuery =
-    MongoSink.start(alerts(events), Config.ColAlerts, "alerts")
+    alerts(events).writeStream
+      .outputMode("append")
+      .option("checkpointLocation", s"${Config.CheckpointRoot}/alerts")
+      .foreachBatch { (batch: DataFrame, batchId: Long) =>
+        batch.persist()
+        try {
+          MongoSink.write(batch, Config.ColAlerts)
+          toKafkaRecords(batch).write
+            .format("kafka")
+            .option("kafka.bootstrap.servers", Config.KafkaBootstrap)
+            .option("topic", Config.TopicAlerts)
+            .save()
+        } finally batch.unpersist()
+      }
+      .start()
 }

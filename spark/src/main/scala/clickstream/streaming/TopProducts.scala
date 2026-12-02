@@ -6,7 +6,7 @@ import java.time.Instant
 import clickstream.common.Config
 import clickstream.pds.CountMinSketch
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{col, window}
+import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.streaming.StreamingQuery
 
 import scala.collection.mutable
@@ -30,19 +30,31 @@ object TopProducts {
 
   case class WindowTop(windowStartMs: Long, top: Seq[(Long, Long)], width: Int, depth: Int)
 
-  /** One sketch per open window. `update` takes (window start in ms, product id, views) triples. */
+  /** One sketch per open window, fed with single view events as (event time in ms, product id, event id).
+    *
+    * - A window closes when the watermark (newest event time seen minus the watermark delay) passes its end,
+    *   the same rule as Spark's. Events for a closed window are ignored.
+    * - An event id is counted once per window, so a duplicate that reaches the job is not counted twice.
+    * - A batch id that was already processed is ignored, so a retried foreachBatch does not count twice.
+    */
   class WindowedTopK(epsilon: Double, delta: Double, k: Int, windowMs: Long, watermarkMs: Long) {
     private val sketches = mutable.Map.empty[Long, CountMinSketch]
+    private val seen = mutable.Map.empty[Long, mutable.HashSet[String]]
     private var closedUpTo = Long.MinValue // windows ending at or before this are closed
+    private var lastBatch = Long.MinValue
 
     def openWindows: Int = sketches.size
 
-    /** Adds the counts and returns the current top-k of every window they touched, oldest first. */
-    def update(counts: Seq[(Long, Long, Long)]): Seq[WindowTop] = {
+    /** Adds the events and returns the current top-k of every window they touched, oldest first. */
+    def update(batchId: Long, events: Seq[(Long, Long, String)]): Seq[WindowTop] = {
+      if (batchId <= lastBatch) return Seq.empty
+      lastBatch = batchId
+
       val touched = mutable.SortedSet.empty[Long]
-      counts.foreach { case (start, product, views) =>
-        if (start + windowMs > closedUpTo) { // a closed window never takes new data
-          sketches.getOrElseUpdate(start, new CountMinSketch(epsilon, delta, k)).add(product, views)
+      events.foreach { case (ts, product, eventId) =>
+        val start = ts - Math.floorMod(ts, windowMs)
+        if (start + windowMs > closedUpTo && seen.getOrElseUpdate(start, mutable.HashSet.empty[String]).add(eventId)) {
+          sketches.getOrElseUpdate(start, new CountMinSketch(epsilon, delta, k)).add(product, 1L)
           touched += start
         }
       }
@@ -50,10 +62,12 @@ object TopProducts {
         val sketch = sketches(start)
         WindowTop(start, sketch.top, sketch.width, sketch.depth)
       }
-      if (counts.nonEmpty) {
-        // the newest event time seen is the end of the newest window; the watermark trails it
-        closedUpTo = math.max(closedUpTo, counts.map(_._1).max + windowMs - watermarkMs)
-        sketches.keys.filter(_ + windowMs <= closedUpTo).toList.foreach(sketches.remove)
+      if (events.nonEmpty) {
+        closedUpTo = math.max(closedUpTo, events.map(_._1).max - watermarkMs)
+        sketches.keys.filter(_ + windowMs <= closedUpTo).toList.foreach { start =>
+          sketches.remove(start)
+          seen.remove(start)
+        }
       }
       tops
     }
@@ -84,14 +98,14 @@ object TopProducts {
       .outputMode("append")
       .option("checkpointLocation", s"${Config.CheckpointRoot}/top_products")
       .foreachBatch { (batch: DataFrame, batchId: Long) =>
-        val counts = batch
-          .groupBy(window(col("ts"), Config.MetricsWindow).getField("start").alias("window_start"), col("product_id"))
-          .count()
+        val views = batch
+          .select(col("ts"), col("product_id"), col("event_id"))
+          .where(col("event_id").isNotNull)
           .collect()
           .toSeq
-          .map(row => (row.getTimestamp(0).getTime, row.getLong(1), row.getLong(2)))
+          .map(row => (row.getTimestamp(0).getTime, row.getLong(1), row.getString(2)))
 
-        val docs = state.update(counts).map(toDoc(_, windowMs))
+        val docs = state.update(batchId, views).map(toDoc(_, windowMs))
         if (docs.nonEmpty) {
           val spark = batch.sparkSession
           import spark.implicits._

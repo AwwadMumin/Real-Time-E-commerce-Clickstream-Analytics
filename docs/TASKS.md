@@ -3,8 +3,8 @@
 One line = one branch = one PR. Tick it when merged into `main`.
 
 ## Week 1 (27 Nov – 3 Dec): data flowing end to end
-- [ ] **All** install Java 17 + sbt; `sbt test` passes on your laptop
-- [ ] **Mu'min** `feature/infra-setup` — docker compose up works on all 3 laptops; topics created
+- [x] **All** install Java 17 + sbt; `sbt test` passes on your laptop
+- [x] **Mu'min** `feature/infra-setup` — docker compose up works on all 3 laptops; topics created
 - [x] **Mu'min** `feature/producer-replay` — replay real data sample into Kafka at a controlled rate
 - [x] **Rua'a** `feature/streaming-clean-sink` — `DataCleaning.deduplicate` + `MongoSink` → `events_clean`
 - [x] **Rua'a** `feature/streaming-category-metrics` — `WindowMetrics`: 10-min window + watermark + HLL → `window_metrics`
