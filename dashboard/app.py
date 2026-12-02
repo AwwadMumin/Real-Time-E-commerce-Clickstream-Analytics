@@ -197,7 +197,9 @@ def dashboard(range_label: str, selected: tuple, ranking: list[str]) -> None:
     if alerts.empty:
         st.info("No alerts in this period.")
     else:
-        st.caption(f"{len(alerts):,} alerts across {alerts['category'].nunique()} categories.")
+        n_alerts, n_categories = len(alerts), alerts["category"].nunique()
+        st.caption(f"{n_alerts:,} alert{'' if n_alerts == 1 else 's'} across "
+                   f"{n_categories} categor{'y' if n_categories == 1 else 'ies'}.")
         shown = alerts.assign(window=alerts["window_start"].map(when))[
             ["window", "category", "carts", "purchases", "abandon_pct"]
         ]
