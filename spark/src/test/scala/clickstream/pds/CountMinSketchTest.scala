@@ -56,4 +56,74 @@ class CountMinSketchTest extends AnyFunSuite {
       assert(cms.top.map(_._1) == Seq(1L, 2L, 3L, 4L, 5L))
     }
   }
+
+  test("empty sketch returns zero") {
+    val cms = make()
+
+    assert(cms.estimate(101L) == 0L)
+    assert(cms.top.isEmpty)
+  }
+
+  test("weighted updates") {
+    val cms = make()
+
+    cms.add(101L, 5L)
+    cms.add(101L, 3L)
+
+    assert(cms.estimate(101L) == 8L)
+  }
+
+  test("supports large and negative Long IDs") {
+    val cms = make()
+
+    cms.add(Long.MaxValue, 10L)
+    cms.add(-101L, 7L)
+
+    assert(cms.estimate(Long.MaxValue) >= 10L)
+    assert(cms.estimate(-101L) >= 7L)
+  }
+
+  test("zero count does not change the sketch") {
+    val cms = make()
+
+    cms.add(101L, 0L)
+
+    assert(cms.estimate(101L) == 0L)
+    assert(cms.top.isEmpty)
+  }
+
+  test("negative count is rejected") {
+    val cms = make()
+
+    intercept[IllegalArgumentException] {
+      cms.add(101L, -1L)
+    }
+  }
+
+  test("top-k candidate size is bounded") {
+    val cms = make(k = 5)
+
+    (1L to 10000L).foreach(id => cms.add(id))
+
+    assert(cms.top.size == 5)
+  }
+
+  test("counter memory calculation") {
+    val cms = make()
+
+    assert(cms.memoryBytes == 54380L)
+  }
+
+  test("counter overflow is rejected") {
+    val cms = make()
+
+    cms.add(101L, Int.MaxValue.toLong)
+
+    intercept[IllegalArgumentException] {
+      cms.add(101L)
+    }
+
+    assert(cms.estimate(101L) == Int.MaxValue.toLong)
+  }
+
 }
