@@ -1,13 +1,40 @@
+
+
 package clickstream.pds
 
 import org.apache.spark.sql.Column
+import org.apache.spark.sql.functions.{col, approx_count_distinct}
 
-/** Distinct counting with Spark's HyperLogLog++ (approx_count_distinct). Owner: Najeh */
+/** Distinct counting with Spark's HyperLogLog++. Owner: Najeh */
 object HyperLogLog {
 
-  /** TODO(Najeh): approx_count_distinct on the column with the given rsd. */
-  def approxDistinct(column: String, rsd: Double): Column = ???
+  private def validateRsd(rsd: Double): Unit = {
+    require(
+      rsd >= 0.001 && rsd <= 0.39,
+      "rsd must be between 0.001 and 0.39"
+    )
+  }
 
-  /** TODO(Najeh): register memory for this rsd, about 2^p bytes, where rsd ~ 1.04 / sqrt(2^p). */
-  def memoryBytes(rsd: Double): Long = ???
+  /** Estimate the number of distinct values. */
+  def approxDistinct(column: String, rsd: Double): Column = {
+
+    validateRsd(rsd)
+
+    approx_count_distinct(col(column), rsd)
+  }
+
+  /** Theoretical register memory assuming one byte per register. */
+  def memoryBytes(rsd: Double): Long = {
+
+    validateRsd(rsd)
+
+    val p = math.max(
+      4,
+      math.ceil(
+        2.0 * math.log(1.04 / rsd) / math.log(2.0)
+      ).toInt
+    )
+
+    1L << p
+  }
 }
