@@ -42,6 +42,40 @@ object CartAlerts {
       .withColumn("created_at", current_timestamp())
       .withColumn("_id", concat_ws("_", col("window_start").cast("string"), col("category")))
 
-  def start(events: DataFrame): StreamingQuery =
-    MongoSink.start(alerts(events), Config.ColAlerts, "alerts")
+  def start(events: DataFrame): StreamingQuery = {
+    alerts(events)
+      .writeStream
+      .outputMode("append")
+      .option(
+        "checkpointLocation",
+        s"${Config.CheckpointRoot}/alerts"
+      )
+      .foreachBatch { (batch: DataFrame, batchId: Long) =>
+
+        batch.persist()
+
+        try {
+          MongoSink.write(batch, Config.ColAlerts)
+
+          batch
+            .select(
+              col("category").cast("string").alias("key"),
+              to_json(struct(col("*"))).alias("value")
+            )
+            .write
+            .format("kafka")
+            .option(
+              "kafka.bootstrap.servers",
+              Config.KafkaBootstrap
+            )
+            .option("topic", Config.TopicAlerts)
+            .save()
+
+        } finally {
+          batch.unpersist()
+        }
+      }
+      .start()
+  }
+
 }
