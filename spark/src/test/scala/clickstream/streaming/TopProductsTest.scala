@@ -38,13 +38,16 @@ class TopProductsTest extends AnyFunSuite {
     assert(tops.head.top.map(_._1) == Seq(50L, 49L, 48L))
   }
 
-  test("a window closes once the watermark passes its end, and then takes no more data") {
+  test("a window closes one batch after the watermark passes its end, and then takes no more data") {
     val state = make()
     state.update(1, views(0, 1))
     state.update(2, views(15 * minute, 1)) // watermark 10 minutes = end of window 0
-    assert(state.openWindows == 1)
 
-    assert(state.update(3, views(0, 9, 100)).isEmpty)
+    // the batch after the one that moved the watermark still counts window 0
+    assert(state.update(3, views(0, 9, 100)).map(_.windowStartMs) == Seq(0L))
+
+    state.update(4, views(16 * minute, 1))
+    assert(state.update(5, views(0, 9, 100)).isEmpty)
     assert(state.openWindows == 1)
   }
 
