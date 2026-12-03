@@ -1,4 +1,4 @@
-from producer.producer import due_after, make_event_id, to_event
+from producer.producer import Delivery, due_after, make_event_id, to_event
 
 ROW = {
     "event_time": "2019-10-01 00:00:04 UTC",
@@ -37,3 +37,12 @@ def test_fixed_rate_ignores_event_time_gaps():
 def test_speedup_scales_event_time():
     assert due_after(sent=3000, elapsed_event_time=600.0, speedup=600, rate=None) == 1.0
     assert due_after(sent=3000, elapsed_event_time=600.0, speedup=0, rate=None) == 0.0
+
+
+def test_delivery_counts_confirmed_and_failed_sends():
+    d = Delivery()
+    d.ok(None)
+    d.ok(None)
+    d.error(RuntimeError("timeout"))
+    assert (d.delivered, d.failed) == (2, 1)
+    assert str(d.first_error) == "timeout"
