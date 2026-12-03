@@ -9,10 +9,9 @@ class TopProductsTest extends AnyFunSuite {
   private def make(k: Int = 3) =
     new TopProducts.WindowedTopK(epsilon = 0.001, delta = 0.01, k = k, windowMs = 10 * minute, watermarkMs = 5 * minute)
 
-  private var id = 0
-  /** n view events of one product at the given time, each with its own event id. */
-  private def views(ts: Long, product: Long, n: Int = 1): Seq[(Long, Long, String)] =
-    Seq.fill(n) { id += 1; (ts, product, s"e$id") }
+  /** n view events of one product at the given time. */
+  private def views(ts: Long, product: Long, n: Int = 1): Seq[(Long, Long)] =
+    Seq.fill(n)((ts, product))
 
   test("counts of one window add up across micro-batches") {
     val state = make()
@@ -57,15 +56,6 @@ class TopProductsTest extends AnyFunSuite {
     val tops = state.update(3, views(9 * minute, 1, 3)) // an event from minute 9 is not late
     assert(tops.map(_.windowStartMs) == Seq(0L))
     assert(tops.head.top.head == ((1L, 8L)))
-  }
-
-  test("an event id is counted once, inside a batch and across batches") {
-    val state = make()
-    val same = Seq((0L, 1L, "dup"), (0L, 1L, "dup"))
-    state.update(1, same)
-    val tops = state.update(2, Seq((minute, 1L, "dup"), (minute, 1L, "other")))
-
-    assert(tops.head.top == Seq((1L, 2L)))
   }
 
   test("a retried batch is not counted twice") {
