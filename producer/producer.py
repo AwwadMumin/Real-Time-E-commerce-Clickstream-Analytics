@@ -66,7 +66,25 @@ def build_producer():
         value_serializer=lambda v: json.dumps(v).encode(),
         linger_ms=20,
         acks=1,
+        retries=5,
     )
+
+
+class Delivery:
+    """Counts what Kafka confirmed. `send` alone does not say whether the event arrived."""
+
+    def __init__(self):
+        self.delivered = 0
+        self.failed = 0
+        self.first_error = None
+
+    def ok(self, _metadata):
+        self.delivered += 1
+
+    def error(self, exc):
+        self.failed += 1
+        if self.first_error is None:
+            self.first_error = exc
 
 
 def due_after(sent: int, elapsed_event_time: float, speedup: float, rate: float | None) -> float:
@@ -76,8 +94,10 @@ def due_after(sent: int, elapsed_event_time: float, speedup: float, rate: float 
     return elapsed_event_time / speedup if speedup > 0 else 0.0
 
 
-def replay(path: str, speedup: float, limit: int | None, dry_run: bool, rate: float | None = None) -> None:
+def replay(path: str, speedup: float, limit: int | None, dry_run: bool, rate: float | None = None) -> int:
+    """Sends the file to Kafka. Returns the number of events Kafka did not confirm."""
     producer = None if dry_run else build_producer()
+    delivery = Delivery()
     sent = 0
     first_event_ts = None
     start_wall = time.monotonic()
@@ -99,7 +119,9 @@ def replay(path: str, speedup: float, limit: int | None, dry_run: bool, rate: fl
             if dry_run:
                 print(json.dumps(event))
             else:
-                producer.send(config.TOPIC_EVENTS, key=event["user_id"], value=event)
+                future = producer.send(config.TOPIC_EVENTS, key=event["user_id"], value=event)
+                future.add_callback(delivery.ok)
+                future.add_errback(delivery.error)
 
             sent += 1
             if sent % 10_000 == 0:
@@ -113,6 +135,11 @@ def replay(path: str, speedup: float, limit: int | None, dry_run: bool, rate: fl
         producer.close()
     seconds = max(time.monotonic() - start_wall, 1e-9)
     print(f"done: {sent:,} events in {seconds:,.1f} s ({sent / seconds:,.0f} ev/s)", file=sys.stderr)
+    if producer:
+        print(f"delivered: {delivery.delivered:,}  failed: {delivery.failed:,}", file=sys.stderr)
+        if delivery.failed:
+            print(f"first error: {delivery.first_error!r}", file=sys.stderr)
+    return delivery.failed
 
 
 def positive_float(text: str) -> float:
@@ -131,7 +158,8 @@ def main():
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--dry-run", action="store_true", help="print events instead of sending to Kafka")
     args = p.parse_args()
-    replay(args.file, args.speedup, args.limit, args.dry_run, args.rate)
+    failed = replay(args.file, args.speedup, args.limit, args.dry_run, args.rate)
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
