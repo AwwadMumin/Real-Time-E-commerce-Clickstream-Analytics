@@ -19,7 +19,7 @@ One line = one branch = one PR. Tick it when merged into `main`.
 - [x] **Mu'min** `feature/dashboard` — metrics, top products, alerts, PDS charts
 
 ## Week 3 (11 – 14 Dec): submission (Mon 14 Dec 23:59)
-- [ ] **All** integration test on the real Kaggle sample; report the measured throughput
+- [x] **All** integration test on the real Kaggle sample; report the measured throughput
 - [ ] **All** final report (6–10 pages) — each writes the section for their own part, states limitations and cites data and code sources
 - [ ] **Mu'min** architecture diagram + README run steps verified on a clean clone
 - [ ] **All** demo video (≤ 5 min) + presentation slides; everyone rehearses explaining every part
