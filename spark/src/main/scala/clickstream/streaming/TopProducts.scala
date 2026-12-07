@@ -35,15 +35,18 @@ object TopProducts {
     * The sketch is the only counter: no exact per-product or per-event structure is kept, which is the point of
     * using a Count-Min Sketch.
     *
-    * - A window closes when the watermark (newest event time seen minus the watermark delay) passes its end,
-    *   the same rule as Spark's. Events for a closed window are ignored.
+    * - A window closes when the watermark (newest event time seen minus the watermark delay) passes its end.
+    *   It stays open for one more micro-batch after that: Kafka partitions are read together, so an event of a
+    *   window can arrive in the batch after the one that moved the watermark past it. Events for a closed
+    *   window are ignored.
     * - A batch id that was already processed is ignored, so a retried foreachBatch does not count twice.
     * - Duplicate events are removed before this point by `DataCleaning.deduplicate`. The sketch counts every
     *   event it is given.
     */
   class WindowedTopK(epsilon: Double, delta: Double, k: Int, windowMs: Long, watermarkMs: Long) {
     private val sketches = mutable.Map.empty[Long, CountMinSketch]
-    private var closedUpTo = Long.MinValue // windows ending at or before this are closed
+    private var watermark = Long.MinValue // newest event time seen minus the delay
+    private var closedUpTo = Long.MinValue // the watermark one batch ago: windows ending at or before it are closed
     private var lastBatch = Long.MinValue
 
     def openWindows: Int = sketches.size
@@ -66,7 +69,8 @@ object TopProducts {
         WindowTop(start, sketch.top, sketch.width, sketch.depth)
       }
       if (events.nonEmpty) {
-        closedUpTo = math.max(closedUpTo, events.map(_._1).max - watermarkMs)
+        closedUpTo = watermark
+        watermark = math.max(watermark, events.map(_._1).max - watermarkMs)
         sketches.keys.filter(_ + windowMs <= closedUpTo).toList.foreach(sketches.remove)
       }
       tops
