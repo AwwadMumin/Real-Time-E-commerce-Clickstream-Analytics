@@ -8,15 +8,33 @@ Big Data Engineering (10672333) · Fall 2026 · An-Najah National University · 
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     CSV[(Clickstream CSV)] --> P[Producer<br/>Python]
-    P -->|clickstream.events| K[[Kafka]]
-    K --> S[Spark Structured Streaming<br/>Scala]
-    S --> M[(MongoDB)]
-    S -->|clickstream.alerts| K
-    M --> B[Spark SQL batch<br/>Scala]
-    M --> D[Dashboard<br/>Streamlit]
+    P --> K[[Kafka<br/>clickstream.events]]
+    K --> C[Spark Streaming: parse and de-duplicate<br/>5-minute watermark]
+
+    C --> W[Spark: category metrics<br/>10-min windows, HyperLogLog]
+    C --> T[Spark: top 10 products<br/>10-min windows, Count-Min Sketch]
+    C --> A[Spark: cart alerts<br/>30-min windows, every 5 min]
+    C --> E[(MongoDB<br/>events_clean)]
+
+    W --> WM[(MongoDB<br/>window_metrics)]
+    T --> TP[(MongoDB<br/>top_products)]
+    A --> AL[(MongoDB<br/>alerts)]
+    A --> KA[[Kafka<br/>clickstream.alerts]]
+
+    E --> B[Spark SQL<br/>batch queries]
+    E --> V[Sketch evaluation<br/>against exact results]
+    V --> PE[(MongoDB<br/>pds_evaluation)]
+
+    WM --> D[Streamlit dashboard]
+    TP --> D
+    AL --> D
+    PE --> D
 ```
+
+The same diagram as an image, for the report: [architecture.png](docs/report/figures/architecture.png).
+The sketch evaluation job is not on `main` yet, so `pds_evaluation` stays empty until it is merged.
 
 The pipeline is designed to deliver:
 
@@ -89,8 +107,9 @@ top categories, trending products, cart-abandonment alerts, and the error-versus
 HyperLogLog and Count-Min Sketch. Every chart has a table view. The period always ends at the newest window in the
 data, because event time comes from the replayed dataset, not from the clock.
 
-Until the streaming job writes `top_products`, `alerts` and `pds_evaluation`, those sections say what is missing.
-To work on them anyway, fill a development database with demo data (its name must end in `_dev`):
+`pds_evaluation` is written by the evaluation job. While a collection is empty, its section says what is missing.
+To work on the dashboard without running the pipeline, fill a development database with demo data (its name must
+end in `_dev`):
 
 ```bash
 python scripts/seed_dashboard_data.py                  # from the committed sample
@@ -158,6 +177,21 @@ Measured on a MacBook (Apple silicon) with Kafka in Docker:
 | `--speedup 0` | about 15,600 events/s | about 5 min |
 
 Use `--rate` when an experiment needs a steady load.
+
+### End-to-end result on the 5M sample
+
+Producer, Kafka, Spark (all queries) and MongoDB on one 8 GB MacBook, compared with exact values computed from the CSV:
+
+| Check | Result |
+| --- | --- |
+| `events_clean` | 4,997,060, equal to the number of unique events |
+| `window_metrics` | views, carts and purchases correct in all 54,298 documents |
+| `alerts` | the same 22 alerts as computed from the CSV |
+| Average end-to-end throughput | 3,345 events/s (4,997,060 events in 1,494 s) |
+
+The last two windows of the file are not written to `window_metrics`, because no later event moves the watermark
+past them. The throughput belongs to that machine and run, not to Spark in general. MongoDB ran out of memory in
+an earlier attempt while other containers were running, so close them before replaying the full sample.
 
 ## Repository structure
 
