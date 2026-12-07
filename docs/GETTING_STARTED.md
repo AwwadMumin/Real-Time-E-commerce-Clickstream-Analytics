@@ -66,22 +66,15 @@ cd ..
 pytest          # Python
 ```
 
-Three Count-Min Sketch tests show as **canceled** until the class is written. The dimensions test passes.
-
 ## 5. Find your part
 
 `.../` means `spark/src/main/scala/clickstream/`.
 
-| Member | Files | Start with |
-| --- | --- | --- |
-| Mu'min | `docker-compose.yml`, `producer/`, `dashboard/`, `scripts/` | Get Docker running on all three laptops |
-| Rua'a | `.../streaming/` | `DataCleaning.scala`, then `MongoSink.scala`, then `WindowMetrics.scala` |
-| Najeh | `.../pds/`, `.../batch/` | `CountMinSketch.scala` and `HyperLogLog.scala` |
-
-- `???` in the code means "not written yet". The comment above it describes what is needed.
-- Enable your query in `StreamingJob.scala` by uncommenting its line **after** you write it.
-  Otherwise the job stops with `NotImplementedError`.
-- `WindowMetrics` depends on `HyperLogLog` and `TopProducts` depends on `CountMinSketch`, so coordinate early.
+| Member | Files |
+| --- | --- |
+| Mu'min | `docker-compose.yml`, `producer/`, `dashboard/`, `scripts/` |
+| Rua'a | `.../streaming/` |
+| Najeh | `.../pds/`, `.../batch/` |
 
 ## 6. Before you write code
 

@@ -1,0 +1,23 @@
+flowchart TB
+    CSV[(Clickstream CSV)] --> P[Producer<br/>Python]
+    P --> K[[Kafka<br/>clickstream.events]]
+    K --> C[Spark Streaming: parse and de-duplicate<br/>5-minute watermark]
+
+    C --> W[Spark: category metrics<br/>10-min windows, HyperLogLog]
+    C --> T[Spark: top 10 products<br/>10-min windows, Count-Min Sketch]
+    C --> A[Spark: cart alerts<br/>30-min windows, every 5 min]
+    C --> E[(MongoDB<br/>events_clean)]
+
+    W --> WM[(MongoDB<br/>window_metrics)]
+    T --> TP[(MongoDB<br/>top_products)]
+    A --> AL[(MongoDB<br/>alerts)]
+    A --> KA[[Kafka<br/>clickstream.alerts]]
+
+    E --> B[Spark SQL<br/>batch queries]
+    E --> V[Sketch evaluation<br/>against exact results]
+    V --> PE[(MongoDB<br/>pds_evaluation)]
+
+    WM --> D[Streamlit dashboard]
+    TP --> D
+    AL --> D
+    PE --> D
