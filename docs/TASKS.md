@@ -15,7 +15,7 @@ One line = one branch = one PR. Tick it when merged into `main`.
 ## Week 2 (4 – 10 Dec): progress check in week 13 = Kafka → Spark must run live
 - [x] **Rua'a + Najeh** `feature/streaming-top-products` — `TopProducts`: CMS in `foreachBatch` → `top_products`
 - [x] **Rua'a** `feature/streaming-alerts` — `CartAlerts`: sliding window abandonment alerts → `alerts`
-- [ ] **Najeh** `feature/pds-evaluation` — HLL & CMS vs exact: error, memory, time → `pds_evaluation` + plots
+- [x] **Najeh** `feature/pds-evaluation` — HLL & CMS vs exact: error, memory, time → `pds_evaluation` + plots
 - [x] **Mu'min** `feature/dashboard` — metrics, top products, alerts, PDS charts
 
 ## Week 3 (11 – 14 Dec): submission (Mon 14 Dec 23:59)
