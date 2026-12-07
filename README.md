@@ -34,7 +34,7 @@ flowchart TB
 ```
 
 The same diagram as an image, for the report: [architecture.png](docs/report/figures/architecture.png).
-The sketch evaluation job is not on `main` yet, so `pds_evaluation` stays empty until it is merged.
+`pds_evaluation` is filled by `sbt "runMain clickstream.pds.Evaluation --write-mongo"`.
 
 The pipeline is designed to deliver:
 
