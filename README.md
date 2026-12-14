@@ -5,6 +5,8 @@ who is browsing, and where sales are being lost**.
 
 Big Data Engineering (10672333) · Fall 2026 · An-Najah National University · Dr. Hamed Abdelhaq
 
+**Deliverables:** [final report (PDF)](docs/report/report.pdf) · [demo video, under 4 minutes](docs/demo/demo-video.mp4)
+
 ## Architecture
 
 ```mermaid
