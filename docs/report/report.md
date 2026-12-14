@@ -9,7 +9,8 @@ Big Data Engineering (10672333), Fall 2026 · An-Najah National University · Dr
 | Najeh Hashaykeh | 12324171 | Sunday |
 
 > **Draft.** Notes marked TODO are for the team and must be removed before submission.
-> TODO owners: sections 1–3, 6, 7 Mu'min · section 4 Rua'a · section 5 Najeh · everyone reads all of it.
+> Open TODOs: sections 8 and 9 (everyone). Review owners: sections 1–3, 6, 7 Mu'min · section 4 Rua'a ·
+> section 5 Najeh · everyone reads all of it.
 
 ## 1. Problem and motivation
 
@@ -41,7 +42,8 @@ about four days, so that every 10-minute window stays dense.
 
 Data quality points that affect the results: a missing `category_code` is mapped to `unknown`, which is the
 largest "category"; a few rows carry the literal text `nan` as a brand; and many purchases have no cart event
-before them.
+before them. The first hours of 1 October also contain a gap: there are almost no events between about 00:20 and
+02:00 UTC.
 
 ## 3. Architecture
 
@@ -69,13 +71,22 @@ a batch twice does not duplicate documents. Each streaming query has its own che
 
 ## 4. Stream processing
 
-TODO(Rua'a): rewrite in your own words and add what you learned about watermarks.
+**Event time and watermarks.** All windows use the time at which an event happened (`event_time`), not the time at
+which it reached Spark. The results therefore do not depend on how fast the file is replayed, as long as events
+arrive in roughly their original order. Events can still arrive out of order, so Spark keeps a *watermark*: the
+latest event time it has seen minus 5 minutes. The watermark decides three things:
 
-All windows use event time with a 5-minute watermark. Each micro-batch reads at most 50,000 events.
+- a window is complete, and in append mode is written, only when the watermark passes its end;
+- an event that arrives for an already completed window is dropped by the built-in window aggregations;
+- state older than the watermark can be discarded, so memory does not grow with the length of the stream.
+
+The price is delay: a result appears only after events at least 5 minutes newer than the window's end have been
+read. When a finite file is replayed, the last windows are never written, because no later event moves the
+watermark. Each micro-batch reads at most 50,000 events.
 
 **Cleaning and de-duplication.** The JSON is parsed against a fixed schema and duplicates are removed with
-`dropDuplicatesWithinWatermark("event_id")`, which keeps only recent ids in state. The cleaned events are
-stored in `events_clean`.
+`dropDuplicatesWithinWatermark("event_id")`, which keeps only recent ids in state. A repeated event is removed
+when it falls within the watermark delay of the first one. The cleaned events are stored in `events_clean`.
 
 **Category metrics.** 10-minute tumbling windows per category count views, carts and purchases, and estimate
 distinct visitors with HyperLogLog. A window is written once, after the watermark passes its end.
@@ -88,11 +99,10 @@ the Kafka partitions are read together and an event can arrive one batch later. 
 
 **Cart-abandonment alerts.** Over 30-minute windows sliding every 5 minutes, a category raises an alert when it
 has at least 50 carts and `1 - purchases / carts` is above 70%. Alerts go to MongoDB and to the Kafka topic
-`clickstream.alerts`.
+`clickstream.alerts`. De-duplication matters here: the 5M sample repeats 2,659 cart events, and counting them
+would give 42 alerts instead of 22.
 
 ## 5. Probabilistic data structures
-
-TODO(Najeh): check the wording, add the error-versus-memory figures made from the 5M sample.
 
 ### 5.1 HyperLogLog
 
@@ -117,21 +127,23 @@ windows of the de-duplicated 5M sample. Times are the median of three runs after
 
 | rsd | Mean error | Largest error | Sketch memory | Time | Exact time | Mean exact memory |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.01 | 0.047% | 50% | 16,384 B | 1,370 ms | 90 ms | 240 B |
-| 0.02 | 0.151% | 50% | 4,096 B | 390 ms | 90 ms | 240 B |
-| 0.05 | 0.825% | 50% | 512 B | 114 ms | 90 ms | 240 B |
+| 0.01 | 0.047% | 50% | 16,384 B | 1,460 ms | 74 ms | 240 B |
+| 0.02 | 0.151% | 50% | 4,096 B | 352 ms | 74 ms | 240 B |
+| 0.05 | 0.825% | 50% | 512 B | 84 ms | 74 ms | 240 B |
 
 The largest errors come from windows with very few visitors, where being off by one visitor is a large
 percentage. Sketch memory is the theoretical register array (one byte per register); Spark's actual buffer for
 rsd 0.02 is 3,280 bytes.
 
+![HyperLogLog: mean error against sketch memory](figures/real_oct_5M/hll_error_vs_memory.png)
+
 **Distinct visitors per category per hour** (11,197 category-hours):
 
 | rsd | Mean error | Largest error | Sketch memory | Time | Exact time |
 | --- | --- | --- | --- | --- | --- |
-| 0.01 | 0.114% | 20% | 16,384 B | 898 ms | 31 ms |
-| 0.02 | 0.357% | 25% | 4,096 B | 177 ms | 31 ms |
-| 0.05 | 1.578% | 50% | 512 B | 60 ms | 31 ms |
+| 0.01 | 0.114% | 20% | 16,384 B | 929 ms | 25 ms |
+| 0.02 | 0.357% | 25% | 4,096 B | 180 ms | 25 ms |
+| 0.05 | 1.578% | 50% | 512 B | 55 ms | 25 ms |
 
 With one-hour windows the average exact set grows to about 903 B, and the largest to 57,008 B (about 7,100
 visitors). For that largest category-hour the 4 KB sketch is about 14 times smaller than the exact set, while on
@@ -141,12 +153,20 @@ the average category-hour the exact set is still smaller.
 
 | ε | Mean error of top-10 counts | Top-10 precision | Sketch memory | Time | Exact time | Mean exact memory |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.01 | 39.8% | 92.4% | 5,440 B | 3,588 ms | 1,035 ms | 57,892 B |
-| 0.001 | 0.72% | 97.1% | 54,380 B | 2,951 ms | 1,035 ms | 57,892 B |
-| 0.0001 | 0.00% | 97.2% | 543,660 B | 3,874 ms | 1,035 ms | 57,892 B |
+| 0.01 | 39.8% | 92.4% | 5,440 B | 3,402 ms | 1,253 ms | 57,892 B |
+| 0.001 | 0.72% | 97.1% | 54,380 B | 3,342 ms | 1,253 ms | 57,892 B |
+| 0.0001 | 0.00% | 97.2% | 543,660 B | 3,071 ms | 1,253 ms | 57,892 B |
 
 Precision below 100% at zero error is consistent with ties at the tenth place, where several products have the
 same count.
+
+![Count-Min Sketch: mean error against sketch memory](figures/real_oct_5M/cms_error_vs_memory.png)
+
+![Count-Min Sketch: top-10 precision](figures/real_oct_5M/cms_top10_precision.png)
+
+Moving from ε = 0.01 to ε = 0.001 uses ten times the memory and removes almost all of the error. Going further to
+ε = 0.0001 costs another factor of ten and adds little, which supports ε = 0.001 for the pipeline. Running times
+change between runs on the same machine, so only large differences between them are meaningful.
 
 ### 5.6 What these results mean
 
@@ -215,12 +235,39 @@ For a store manager: smartphones draw most identified traffic and convert about 
 brings the most revenue (about 57%) from about 20% of purchases. In several categories purchases exceed carts,
 so the funnel is not a strict sequence in this data.
 
+**By brand** (the five brands with the most views, excluding events without a brand):
+
+| Brand | Views | Carts | Purchases | View to purchase |
+| --- | --- | --- | --- | --- |
+| samsung | 580,814 | 33,239 | 20,072 | 3.46% |
+| apple | 493,628 | 26,045 | 17,615 | 3.57% |
+| xiaomi | 339,158 | 12,735 | 6,495 | 1.92% |
+| huawei | 136,123 | 5,063 | 2,983 | 2.19% |
+| lucente | 67,659 | 0 | 1,298 | 1.92% |
+
+**Hourly trend** (average per hour of day over the four full days, 1–4 October, UTC):
+
+| Hour | Views | Carts | Purchases |
+| --- | --- | --- | --- |
+| 03:00 | 46,066 | 918 | 921 |
+| 09:00 | 67,545 | 1,857 | 1,663 |
+| 16:00 | 90,859 | 1,229 | 986 |
+| 23:00 | 6,310 | 101 | 88 |
+
+Views peak around 16:00, while carts and purchases peak in the morning, around 09:00. A store manager should
+therefore not use traffic alone to choose the hour of a promotion. This is four days of one store, so it is an
+observation, not a general pattern.
+
 ### 6.4 Dashboard
 
 The Streamlit dashboard shows headline numbers, views over time, the funnel, top categories, trending products,
 abandonment alerts and the error-versus-memory charts, with filters for time range and category.
 
-TODO(Mu'min): add one screenshot taken on real data.
+![Dashboard on real data](figures/dashboard.png)
+
+The screenshot shows a shorter run on real data: 149,929 cleaned events, the first five hours of 1 October. No
+category met the alert rule in that period, and its sketch charts come from that run, so their values differ from
+section 5.
 
 ## 7. Limitations
 
@@ -252,6 +299,12 @@ AI assistants were used while preparing this project.
 
 TODO(everyone, required by the course rules): state truthfully which tools you used and for what (code, tests,
 debugging, documentation, this report), and how you checked the output. Do not submit this section as it is.
+
+| Member | Tools | Used for | How the output was checked |
+| --- | --- | --- | --- |
+| Mu'min Awwad | TODO | TODO | TODO |
+| Rua'a Saleh | TODO | TODO | TODO |
+| Najeh Hashaykeh | TODO | TODO | TODO |
 
 ## References
 

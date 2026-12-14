@@ -185,7 +185,7 @@ def plot_error_vs_memory(summary, structure, output, label):
     ax.set_xlabel("Estimated sketch memory (bytes)")
     ax.set_ylabel("Mean relative error (%)")
 
-    ax.set_ylim(bottom=0)
+    ax.set_ylim(0, data["mean_error_pct"].max() * 1.15)
     ax.grid(True, alpha=0.3)
 
     save_figure(
