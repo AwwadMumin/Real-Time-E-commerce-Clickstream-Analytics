@@ -123,6 +123,22 @@ MONGO_DB=clickstream_dev streamlit run dashboard/app.py
 `window_metrics` in the demo database is computed from the CSV; the other three collections are made-up values,
 and the dashboard says so in a banner. The dashboard is designed for Streamlit's light theme.
 
+### Results of the full run
+
+`data/demo/results.archive.gz` holds the results of the 5M-event run (`window_metrics`, `top_products`,
+`alerts` and `pds_evaluation`; `events_clean` is too large to commit, so the dashboard reports it as empty).
+To view them without running the pipeline:
+
+```bash
+docker compose up -d mongodb
+docker cp data/demo/results.archive.gz mongodb:/tmp/
+docker exec mongodb mongorestore --gzip --archive=/tmp/results.archive.gz --drop
+MONGO_DB=clickstream_demo streamlit run dashboard/app.py
+```
+
+In PowerShell, replace the last line with `$env:MONGO_DB="clickstream_demo"; streamlit run dashboard/app.py`.
+`--drop` replaces those four collections in `clickstream_demo` if they already exist.
+
 Spark jobs use the repository root as their working directory, so paths such as `data/...` are relative
 to the root even though `sbt` is started inside `spark/`.
 
