@@ -10,6 +10,8 @@ import org.apache.spark.storage.StorageLevel
 
 object Evaluation {
 
+  val HourlyWindow = "1 hour"
+
   val HllRsds: Seq[Double] =
     Seq(0.01, 0.02, 0.05)
 
@@ -48,7 +50,7 @@ object Evaluation {
     benchmark(df.collect())
 
   // Prepare common evaluation input
-  def prepareEvents(events: DataFrame): DataFrame = {
+  def prepareEvents(events: DataFrame, windowDuration: String = Config.MetricsWindow): DataFrame = {
 
     events
       .filter(
@@ -65,7 +67,7 @@ object Evaluation {
         "window_start",
         window(
           col("ts"),
-          Config.MetricsWindow
+          windowDuration
         ).getField("start")
       )
       .select(
@@ -468,6 +470,32 @@ object Evaluation {
         .show(truncate = false)
 
       // ==============================
+      // HLL per hour (distinct visitors per category per hour)
+      // ==============================
+
+      println("\n=== HLL vs Exact, 1-hour windows ===")
+
+      // Its own structure name, so these rows do not mix with the 10-minute ones in the dashboard
+      val hourlyResults =
+        hllVsExact(spark, prepareEvents(raw, HourlyWindow))
+          .withColumn("structure", lit("HLL_HOURLY"))
+
+      hourlyResults
+        .groupBy(col("params.rsd").alias("rsd"))
+        .agg(
+          count(lit(1)).alias("samples"),
+          round(avg("rel_error") * 100, 4).alias("mean_error_pct"),
+          round(max("rel_error") * 100, 4).alias("max_error_pct"),
+          max("memory_bytes").alias("memory_bytes"),
+          round(avg("time_ms"), 2).alias("approx_time_ms"),
+          round(avg("exact_time_ms"), 2).alias("exact_time_ms"),
+          round(avg("exact_memory_bytes"), 2).alias("mean_exact_memory_bytes"),
+          max("exact_memory_bytes").alias("max_exact_memory_bytes")
+        )
+        .orderBy("rsd")
+        .show(truncate = false)
+
+      // ==============================
       // CMS Evaluation
       // ==============================
 
@@ -531,6 +559,7 @@ object Evaluation {
           println(s"Saved ${output.count()} rows to ${Config.MongoDb}.${Config.ColPdsEval}")
         }
         saveResults(hllResults)
+        saveResults(hourlyResults)
         saveResults(cmsResults)
       }
 

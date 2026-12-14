@@ -289,4 +289,11 @@ class EvaluationTest
       }
     }
   }
+
+  test("events can be grouped into one hour windows") {
+    val windows = Evaluation.prepareEvents(sampleEvents(), Evaluation.HourlyWindow)
+      .select("window_start").distinct().count()
+
+    assert(windows == 1L)
+  }
 }
