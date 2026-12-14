@@ -112,7 +112,7 @@ selected = col_categories.multiselect(
     help="Each of the 8 largest categories keeps its own color; the rest are drawn together in gray.",
 )
 live = col_live.toggle("Auto-refresh", value=True)
-every = col_every.selectbox("Every", [5, 10, 30, 60], index=1, format_func=lambda s: f"{s} s", disabled=not live)
+every = col_every.selectbox("Every", [1, 2, 5, 10, 30, 60], index=1, format_func=lambda s: f"{s} s", disabled=not live)
 
 
 def dashboard(range_label: str, selected: tuple, ranking: list[str]) -> None:
