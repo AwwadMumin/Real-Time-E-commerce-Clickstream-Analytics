@@ -47,6 +47,11 @@ def category_ranking(database: str) -> list[str]:
     return data.category_ranking(client()[database])
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def evaluation_summary(database: str) -> pd.DataFrame:
+    return data.load_pds_summary(client()[database])
+
+
 def plot(fig) -> None:
     st.plotly_chart(fig, use_container_width=True, theme=None, config=PLOT_CONFIG)
 
@@ -216,7 +221,7 @@ def dashboard(range_label: str, selected: tuple, ranking: list[str]) -> None:
         "Probabilistic data structures",
         "Error against memory, compared with exact results. A point further left uses less memory.",
     )
-    summary = data.pds_summary(data.load_pds(db()))
+    summary = evaluation_summary(config.MONGO_DB)
     if summary.empty:
         st.info("No data in pds_evaluation yet. It is written by `pds/Evaluation.scala`.")
     else:

@@ -54,6 +54,8 @@ services:
   mongodb:
     image: mongo:7.0
     container_name: mongodb
+    # Cap the cache: with the default, MongoDB was killed for lack of memory on an 8 GB machine
+    command: ["--wiredTigerCacheSizeGB", "0.5"]
     ports:
       - "27017:27017"
     volumes:
