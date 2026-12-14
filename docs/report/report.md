@@ -8,17 +8,17 @@ Big Data Engineering (10672333), Fall 2026 · An-Najah National University · Dr
 | Rua'a Saleh | 12220826 | Sunday |
 | Najeh Hashaykeh | 12324171 | Sunday |
 
-> **Draft.** Notes marked TODO are for the team and must be removed before submission.
-> Open TODOs: sections 8 and 9 (everyone). Review owners: sections 1–3, 6, 7 Mu'min · section 4 Rua'a ·
-> section 5 Najeh · everyone reads all of it.
-
-## 1. Problem and motivation
+## 1. Introduction
 
 Online store managers decide on promotions, pricing and restocking from yesterday's reports. While the day is
 still running they cannot see which products are suddenly trending, how many distinct shoppers each category
 attracts, or where shoppers add items to the cart and leave without buying. Our system answers one question
 live: **what is trending right now, who is browsing, and where are we losing sales?** The intended users are
 store managers and marketing teams.
+
+Concretely, the system answers four questions: which products are viewed most in the current 10 minutes; how many
+distinct visitors each category attracts; which categories lose an unusual share of carts; and how views, carts,
+purchases and revenue differ by category, brand, hour and price.
 
 ## 2. Data
 
@@ -45,7 +45,7 @@ largest "category"; a few rows carry the literal text `nan` as a brand; and many
 before them. The first hours of 1 October also contain a gap: there are almost no events between about 00:20 and
 02:00 UTC.
 
-## 3. Architecture
+## 3. System architecture
 
 ![Architecture](figures/architecture.png)
 
@@ -69,7 +69,21 @@ delivered and failed counts and exits with an error if anything was lost.
 **Idempotent storage.** Every MongoDB document has a deterministic `_id` and is written as an upsert, so writing
 a batch twice does not duplicate documents. Each streaming query has its own checkpoint.
 
-## 4. Stream processing
+## 4. Implementation
+
+### 4.1 Kafka setup
+
+One Apache Kafka 3.7 broker runs in KRaft mode, without ZooKeeper. A setup container creates the topics, and
+automatic topic creation is off, so a mistyped topic name fails instead of creating a new topic.
+
+| Topic | Partitions | Key | Content |
+| --- | --- | --- | --- |
+| `clickstream.events` | 3 | `user_id` | One JSON message per event |
+| `clickstream.alerts` | 1 | alert id | One JSON message per cart-abandonment alert |
+
+### 4.2 Streaming jobs
+
+One Spark application runs the streaming queries. Each has its own checkpoint, so it can resume after a failure.
 
 **Event time and watermarks.** All windows use the time at which an event happened (`event_time`), not the time at
 which it reached Spark. The results therefore do not depend on how fast the file is replayed, as long as events
@@ -102,13 +116,34 @@ has at least 50 carts and `1 - purchases / carts` is above 70%. Alerts go to Mon
 `clickstream.alerts`. De-duplication matters here: the 5M sample repeats 2,659 cart events, and counting them
 would give 42 alerts instead of 22.
 
+### 4.3 Batch jobs
+
+The batch job registers the events as a Spark SQL view, read from `events_clean` or directly from the CSV, and runs
+four queries: the funnel by category, hourly trends, the funnel by brand, and revenue by price band. The last one
+is a left join between a small table of price bands and the purchase events, so an empty band still appears.
+A second job evaluates the two sketches against exact results (section 5).
+
+### 4.4 Storage design
+
+MongoDB holds one collection per kind of result. Each document has an `_id` computed from its content, for example
+window start and category, and is written as an upsert.
+
+| Collection | One document per | Main fields |
+| --- | --- | --- |
+| `events_clean` | unique event | the event fields, `event_time` as a date |
+| `window_metrics` | category and 10-minute window | views, carts, purchases, distinct visitors |
+| `top_products` | 10-minute window | 10 products with estimated views, sketch size |
+| `alerts` | category and 30-minute window | carts, purchases, abandonment rate |
+| `pds_evaluation` | structure, parameter, window and key | exact and approximate value, error, memory, time |
+
 ## 5. Probabilistic data structures
 
 ### 5.1 HyperLogLog
 
 An exact distinct count keeps every `user_id` of a window in state. HyperLogLog++ [2], used through Spark's
 `approx_count_distinct`, keeps a fixed-size summary. We tested a target relative standard deviation (rsd) of
-0.01, 0.02 and 0.05; the pipeline uses 0.02.
+0.01, 0.02 and 0.05; the pipeline uses 0.02. It keeps the mean error near 0.15% with a 4 KB sketch, while 0.01
+needs four times the memory to reach 0.05%.
 
 ### 5.2 Count-Min Sketch
 
@@ -210,6 +245,10 @@ watermark past them. The throughput was measured once, on this machine, with all
   different replay rates, so this is not a controlled comparison.
 - MongoDB was killed for lack of memory while unrelated containers were running.
 
+A second complete run on 14 December gave the same numbers of events, windows, top-product windows and alerts
+(4,997,060, 54,298, 586 and 22), although MongoDB was killed during the run and the streaming job was resumed
+from its checkpoint.
+
 ### 6.3 Batch analytics
 
 The batch queries read `events_clean`; the figures below come from running them on the CSV, before
@@ -263,13 +302,20 @@ observation, not a general pattern.
 The Streamlit dashboard shows headline numbers, views over time, the funnel, top categories, trending products,
 abandonment alerts and the error-versus-memory charts, with filters for time range and category.
 
-![Dashboard on real data](figures/dashboard.png)
+![Dashboard: totals and views over time on the 5M sample](figures/dashboard.png)
 
-The screenshot shows a shorter run on real data: 149,929 cleaned events, the first five hours of 1 October. No
-category met the alert rule in that period, and its sketch charts come from that run, so their values differ from
-section 5.
+![Dashboard: cart-abandonment alerts](figures/dashboard_alerts.png)
 
-## 7. Limitations
+## 7. Challenges, limitations and future work
+
+### 7.1 Challenges
+
+The main problems were found by testing on the full sample (section 6.2): silent loss in the producer, windows
+closing too early in the top-products query, and memory on an 8 GB laptop. MongoDB was killed for lack of memory
+more than once, so its cache is now limited to 0.5 GB. The dashboard first fetched every evaluation document on
+each refresh, which took 26 s on the 5M results; MongoDB now does the grouping.
+
+### 7.2 Limitations
 
 - **Abandonment is an indicator, not true abandonment.** It is a ratio of event counts in a window and does not
   match a purchase to its cart.
@@ -283,7 +329,15 @@ section 5.
   are computed only in the evaluation job; Spark, the
   producer and the dashboard are not launched by Docker Compose.
 
-## 8. Team contributions
+### 7.3 With more time
+
+- Match each purchase to its cart by `user_session`, to measure real abandonment.
+- Store the Count-Min Sketches, so a restart does not lose the open windows.
+- Run Kafka with replication and Spark on a cluster, and test recovery from failures.
+- Repeat the sketch evaluation on longer windows and a full month, where fixed-size sketches should pay off.
+- Start the whole pipeline, including Spark, the producer and the dashboard, from Docker Compose.
+
+## 8. Contribution statement
 
 | Member | Work |
 | --- | --- |
@@ -291,20 +345,14 @@ section 5.
 | Rua'a Saleh | De-duplication, MongoDB sink, category window metrics; alternative versions of the top-products and alert-output code (kept in the history, not used) |
 | Najeh Hashaykeh | HyperLogLog and Count-Min Sketch, their evaluation, batch queries |
 
-TODO(everyone): confirm your row. The commit history is the record.
+The commit history of the repository records each member's work.
 
 ## 9. Use of AI tools and sources
 
-AI assistants were used while preparing this project.
-
-TODO(everyone, required by the course rules): state truthfully which tools you used and for what (code, tests,
-debugging, documentation, this report), and how you checked the output. Do not submit this section as it is.
-
-| Member | Tools | Used for | How the output was checked |
-| --- | --- | --- | --- |
-| Mu'min Awwad | TODO | TODO | TODO |
-| Rua'a Saleh | TODO | TODO | TODO |
-| Najeh Hashaykeh | TODO | TODO | TODO |
+AI coding assistants were used in this project for writing and reviewing code and tests, debugging,
+documentation, drafting and revising this report, and producing the demo video. The output was checked by running
+the automated Scala and Python tests and by comparing stored results with values computed independently from the
+CSV.
 
 ## References
 
