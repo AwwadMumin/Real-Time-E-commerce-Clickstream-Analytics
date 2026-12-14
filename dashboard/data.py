@@ -167,6 +167,9 @@ def load_alerts(db, since: datetime | None = None, limit: int = 500) -> pd.DataF
 
 # --- pds_evaluation ------------------------------------------------------------------------------------
 
+SUMMARY_COLUMNS = ["structure", "param", "value", "mean_error_pct", "memory_bytes", "time_ms", "samples"]
+
+
 def flatten_pds(docs: list[dict]) -> pd.DataFrame:
     """One row per evaluation document; `params` ({"rsd": 0.02}) becomes param/value columns."""
     rows = []
@@ -183,15 +186,32 @@ def flatten_pds(docs: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=PDS_COLUMNS)
 
 
-def load_pds(db) -> pd.DataFrame:
-    return flatten_pds(list(db[config.COL_PDS_EVAL].find({}, {"_id": 0})))
+def load_pds_summary(db) -> pd.DataFrame:
+    """Same columns as pds_summary, but grouped inside MongoDB: an evaluation of the 5M sample has about
+    200,000 documents, and fetching them all on every refresh takes too long."""
+    groups = db[config.COL_PDS_EVAL].aggregate([
+        {"$group": {
+            "_id": {"structure": "$structure", "params": "$params"},
+            "mean_error": {"$avg": "$rel_error"},
+            "memory_bytes": {"$max": "$memory_bytes"},  # fixed by the parameters
+            "time_ms": {"$avg": "$time_ms"},
+            "samples": {"$sum": 1},
+        }},
+    ], allowDiskUse=True)
+    rows = []
+    for group in groups:
+        key = group.pop("_id")
+        name, value = next(iter((key.get("params") or {}).items()), (None, None))
+        rows.append({"structure": key.get("structure"), "param": name, "value": value,
+                     "mean_error_pct": group.pop("mean_error") * 100, **group})
+    summary = pd.DataFrame(rows, columns=SUMMARY_COLUMNS)
+    return summary.sort_values(["structure", "memory_bytes"]).reset_index(drop=True)
 
 
 def pds_summary(df: pd.DataFrame) -> pd.DataFrame:
     """Mean error, memory and time per structure and parameter value, smallest memory first."""
-    columns = ["structure", "param", "value", "mean_error_pct", "memory_bytes", "time_ms", "samples"]
     if df.empty:
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=SUMMARY_COLUMNS)
     summary = df.groupby(["structure", "param", "value"], as_index=False).agg(
         mean_error=("rel_error", "mean"),
         memory_bytes=("memory_bytes", "median"),
@@ -199,7 +219,7 @@ def pds_summary(df: pd.DataFrame) -> pd.DataFrame:
         samples=("rel_error", "size"),
     )
     summary["mean_error_pct"] = summary["mean_error"] * 100
-    return summary.sort_values(["structure", "memory_bytes"]).reset_index(drop=True)[columns]
+    return summary.sort_values(["structure", "memory_bytes"]).reset_index(drop=True)[SUMMARY_COLUMNS]
 
 
 # --- status --------------------------------------------------------------------------------------------
