@@ -150,7 +150,9 @@ needs four times the memory to reach 0.05%.
 A Count-Min Sketch [3] is a table of `d` rows and `w` counters. Adding an item increments one counter per row,
 and the estimate is the minimum of those counters. It never under-estimates, and the over-estimate is at most
 `εN` with probability `1 − δ`, where `N` is the number of items. With `w = ⌈e/ε⌉` and `d = ⌈ln(1/δ)⌉`,
-ε = 0.001 and δ = 0.01 give 2,719 × 5 counters (54,380 bytes). Our implementation keeps a set of at most 10
+ε = 0.001 and δ = 0.01 give 2,719 × 5 counters (54,380 bytes). ε = 0.001 limits the over-estimate to 0.1% of the views in a window, and δ = 0.01 makes that bound
+hold with 99% probability using 5 hash functions, one per row; δ = 0.001 would need 7 rows, 40% more memory.
+Our implementation keeps a set of at most 10
 candidate products and replaces the smallest candidate when a new product's estimate is higher.
 
 ### 5.3 Evaluation method
@@ -251,24 +253,24 @@ from its checkpoint.
 
 ### 6.3 Batch analytics
 
-The batch queries read `events_clean`; the figures below come from running them on the CSV, before
-de-duplication.
+The batch queries run with Spark SQL over `events_clean` in MongoDB; the figures below are from that run on the
+4,997,060 de-duplicated events.
 
 | Category | Views | Carts | Purchases | View to purchase |
 | --- | --- | --- | --- | --- |
-| unknown | 1,523,832 | 8,926 | 18,294 | 1.20% |
-| electronics.smartphone | 1,308,501 | 63,770 | 40,063 | 3.06% |
-| electronics.clocks | 174,325 | 2,525 | 2,253 | 1.29% |
-| computers.notebook | 145,451 | 1,811 | 2,029 | 1.39% |
-| electronics.audio.headphone | 125,603 | 6,384 | 3,895 | 3.10% |
+| unknown | 1,523,759 | 8,671 | 18,293 | 1.20% |
+| electronics.smartphone | 1,308,400 | 61,958 | 40,061 | 3.06% |
+| electronics.clocks | 174,319 | 2,461 | 2,253 | 1.29% |
+| computers.notebook | 145,438 | 1,753 | 2,029 | 1.40% |
+| electronics.audio.headphone | 125,587 | 6,246 | 3,895 | 3.10% |
 
 | Price band | Purchases | Revenue |
 | --- | --- | --- |
 | 0–50 | 12,879 | 370,852 |
-| 50–100 | 9,778 | 713,130 |
-| 100–250 | 27,389 | 4,486,128 |
-| 250–500 | 18,481 | 6,245,928 |
-| 500+ | 16,794 | 15,608,470 |
+| 50–100 | 9,777 | 713,054 |
+| 100–250 | 27,388 | 4,485,997 |
+| 250–500 | 18,480 | 6,245,674 |
+| 500+ | 16,793 | 15,607,919 |
 
 For a store manager: smartphones draw most identified traffic and convert about 3% of views, and the 500+ band
 brings the most revenue (about 57%) from about 20% of purchases. In several categories purchases exceed carts,
@@ -278,20 +280,20 @@ so the funnel is not a strict sequence in this data.
 
 | Brand | Views | Carts | Purchases | View to purchase |
 | --- | --- | --- | --- | --- |
-| samsung | 580,814 | 33,239 | 20,072 | 3.46% |
-| apple | 493,628 | 26,045 | 17,615 | 3.57% |
-| xiaomi | 339,158 | 12,735 | 6,495 | 1.92% |
-| huawei | 136,123 | 5,063 | 2,983 | 2.19% |
-| lucente | 67,659 | 0 | 1,298 | 1.92% |
+| samsung | 580,757 | 32,152 | 20,070 | 3.46% |
+| apple | 493,604 | 25,465 | 17,615 | 3.57% |
+| xiaomi | 339,130 | 12,387 | 6,495 | 1.92% |
+| huawei | 136,114 | 4,916 | 2,983 | 2.19% |
+| lucente | 67,656 | 0 | 1,297 | 1.92% |
 
 **Hourly trend** (average per hour of day over the four full days, 1–4 October, UTC):
 
 | Hour | Views | Carts | Purchases |
 | --- | --- | --- | --- |
-| 03:00 | 46,066 | 918 | 921 |
-| 09:00 | 67,545 | 1,857 | 1,663 |
-| 16:00 | 90,859 | 1,229 | 986 |
-| 23:00 | 6,310 | 101 | 88 |
+| 03:00 | 46,063 | 901 | 921 |
+| 09:00 | 67,542 | 1,817 | 1,663 |
+| 16:00 | 90,855 | 1,186 | 987 |
+| 23:00 | 6,310 | 99 | 89 |
 
 Views peak around 16:00, while carts and purchases peak in the morning, around 09:00. A store manager should
 therefore not use traffic alone to choose the hour of a promotion. This is four days of one store, so it is an

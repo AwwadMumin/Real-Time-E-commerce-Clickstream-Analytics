@@ -38,13 +38,13 @@ flowchart TB
 The same diagram as an image, for the report: [architecture.png](docs/report/figures/architecture.png).
 `pds_evaluation` is filled by `sbt "runMain clickstream.pds.Evaluation --write-mongo"`.
 
-The pipeline is designed to deliver:
+The pipeline delivers:
 
 - **Windowed metrics:** views, carts, purchases and distinct visitors per category, in 10-minute windows.
 - **Trending products:** top 10 most-viewed products per window, using our own **Count-Min Sketch**.
 - **Distinct visitors:** estimated with **HyperLogLog**.
 - **Alerts:** categories whose cart-abandonment rate crosses a threshold in a 30-minute sliding window.
-- **Batch analytics:** conversion funnel, hourly trends and revenue by price band.
+- **Batch analytics:** conversion funnel by category and brand, hourly trends and revenue by price band.
 - **Evaluation:** both probabilistic structures against exact results (error, memory, running time).
 
 ## Tech stack
@@ -89,7 +89,9 @@ Parsed events appear in the streaming job's console. The job writes `events_clea
 
 ```bash
 # from spark/
+sbt "runMain clickstream.batch.BatchQueries"                  # over the events stored in MongoDB
 sbt "runMain clickstream.batch.BatchQueries --csv data/sample/events_sample.csv"
+sbt "runMain clickstream.pds.Evaluation --write-mongo"        # sketches against exact results
 sbt test
 
 # from the repository root
